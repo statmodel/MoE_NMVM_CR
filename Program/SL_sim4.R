@@ -1,0 +1,68 @@
+rm(list=ls())
+start.time <- Sys.time()
+ptm<-proc.time()
+#######------------import function  -------------#######
+WD.PATH = paste(getwd(),"/Functions", sep = "")
+source(paste(WD.PATH, '/Additional.r', sep = ""))
+source(paste(WD.PATH, '/SL-mix-censored.r', sep = ""))
+#######------------parameter -------------#######
+nrun = 100
+nsize =500
+per=c(0.075,0.15,0.30)
+g = 3
+q=3
+p=4
+beta0=matrix(c(0,-1,-2,-3,-1,1,2,3,0,-2,1,3),ncol=g)
+sigma20 = c(1,2,4)
+lambda0 = c(2,3,5)
+alpha0 = matrix(c(0.7,1,6,1,0.9,10),ncol=g-1)
+nu0 = cbind(3, 5,7)
+set.seed(128)
+for(k in 1:length(per)){
+  perc=per[k]
+  n = nsize
+  result1=matrix(NA,nrow=(2+p)*g+q*(g-1),ncol=nrun)
+  result2=matrix(NA,nrow=nsize,ncol=nrun*2)
+  result3=matrix(NA,nrow=8,ncol=nrun)
+  mis = 0
+  l = 0
+  i=0
+  while(l <= (nrun - 1)){
+    l = l + 1
+    x=cbind(rep(1,n),runif(n,1,5),runif(n,-2,2),runif(n,1,4))
+    r=cbind(rep(1,n),runif(n,-2,1),runif(n,-1,1))
+    out.N = r.mix.reg.NMV(n,x,beta0, sigma20, lambda0,  alpha=alpha0,r=r, family = "SL")
+    Class = out.N$class
+    y = out.N$y
+    NC=floor(n*perc)+1
+    IND=sort(sample(1:n, NC, replace = FALSE))
+    w=y
+    w[IND]=NA
+    u1=runif(NC,0,1)
+    u2=runif(NC,0,1)
+    d1=apply(cbind(y[IND]-u1,y[IND]+u2-1),1,max)
+    d2=apply(cbind(y[IND]+u2,y[IND]-u1+1),1,min)
+    rho=rep(0,n)
+    rho[IND]=1
+    censored_data <- data.frame(Y = y, W = w, rho = rho,Class = out.N$class)
+    Out.NMVBS = mix.reg.SLap.EM.censor(w, x,d1,d2,typecensor="interval",beta=NULL, sigma2 = NULL,
+                                       lambda = NULL,  r, alpha=NULL,
+                                       g = g, Class = NULL, p=4, error = 0.00001,
+                                       iter.max = 1000, Stp.rule = "Log.like", 
+                                       error.est = F, per = 1, print = F, fix.sigma = F)
+    result1[,l] = t(as.matrix(c(as.vector(Out.NMVBS$sigma2), as.vector(Out.NMVBS$lambda), as.vector(Out.NMVBS$alpha),
+                                as.vector(Out.NMVBS$beta))))
+    result2[,c(2*i+1,2*i+2)]=cbind(Out.NMVBS$group,  Class)
+    i=i+1
+    result3[,l]=c(Out.NMVBS$loglike,Out.NMVBS$aic,Out.NMVBS$bic,Out.NMVBS$edc,Out.NMVBS$aic_c,Out.NMVBS$abic,Out.NMVBS$iter,Out.NMVBS$crite)
+    print(l)
+  }
+  write.csv(result1, paste("Sim4/SL_result1_",per[k],".csv"), append = TRUE,row.names = F,col.names = F)
+  write.csv(result2, paste("Sim4/SL_result2_",per[k],".csv"), append = TRUE,row.names = F,col.names = F)
+  write.csv(result3, paste("Sim4/SL_result3_",per[k],".csv"), append = TRUE,row.names = F,col.names = F)
+  print(per[k])
+}
+proc.time()-ptm
+end.time <- Sys.time()
+time.taken <- end.time - start.time
+time.taken
